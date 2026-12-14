@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>雙北捷運導航系統</title>
+
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: #f1f5f9;
+    padding: 20px;
+    text-align: center;
+}
+
+h1 { color: #234879; }
+
+.box {
+    background: white;
+    padding: 20px;
+    margin: 15px auto;
+    max-width: 750px;
+    border-radius: 12px;
+}
+
+select, button {
+    padding: 10px;
+    margin: 5px;
+    border-radius: 6px;
+    border: 1px solid #ccc;
+}
+
+button {
+    background: #3478db;
+    color: white;
+    cursor: pointer;
+}
+
+button:disabled {
+    background: #aaa;
+}
+
+#result {
+    font-size: 18px;
+    line-height: 2;
+    color: #234879;
+}
+
+#log {
+    text-align: left;
+    background: #eee;
+    padding: 12px;
+    min-height: 100px;
+    white-space: pre-line;
+}
+
+</style>
+</head>
+
+<body>
+
+<h1>雙北捷運雙模式導航引擎</h1>
+<p>Dijkstra 最短路徑演算法</p>
+
+<div class="box">
+
+<h3>選擇導航條件</h3>
+
+<select id="start"></select>
+
+<select id="end"></select>
+
+<select id="mode">
+    <option value="time">最省時</option>
+    <option value="cost">最省錢</option>
+</select>
+
+<br>
+
+<button onclick="start()">開始演示</button>
+<button onclick="next()">下一步</button>
+<button onclick="play()">自動播放</button>
+<button onclick="reset()">重設</button>
+
+</div>
+
+<div class="box">
+
+<h3>演算法執行狀態</h3>
+
+<div id="status">請選擇起點與終點</div>
+
+<h3>搜尋紀錄</h3>
+
+<div id="log">等待開始...</div>
+
+</div>
+
+<div class="box">
+
+<h3>最終計算結果</h3>
+
+<div id="result">尚未開始計算</div>
+
+</div>
+
+<script>
+
+// 捷運站資料
+const stations = [
+"台北車站","西門","忠孝新生","民權西路",
+"板橋","古亭","中山","忠孝復興",
+"大安","公館","新埔","頂溪"
+];
+
+// 路線資料：起點、終點、時間、票價
+const edges = [
+[0,1,3,20],
+[0,2,4,20],
+[0,3,5,20],
+[0,4,8,25],
+[1,5,5,20],
+[1,6,4,20],
+[2,7,3,20],
+[2,8,5,20],
+[3,6,3,20],
+[3,10,8,25],
+[4,10,4,20],
+[4,11,9,25],
+[5,8,4,20],
+[5,9,3,20],
+[6,7,4,20],
+[7,11,6,20],
+[8,9,4,20],
+[10,11,5,20],
+[11,9,4,20],
+[8,7,2,20]
+];
+
+// 建立選單
+stations.forEach((name, i) => {
+
+    let a = document.createElement("option");
+    a.value = i;
+    a.text = name;
+
+    let b = a.cloneNode(true);
+
+    document.getElementById("start").appendChild(a);
+    document.getElementById("end").appendChild(b);
+
+});
+
+document.getElementById("end").value = 9;
+
+// 建立圖形
+function createGraph() {
+
+    let graph = stations.map(() => []);
+
+    edges.forEach(([u,v,t,c]) => {
+
+        graph[u].push({
+            to:v,
+            time:t,
+            cost:c
+        });
+
+        graph[v].push({
+            to:u,
+            time:t,
+            cost:c
+        });
+
+    });
+
+    return graph;
+}
+
+let steps = [];
+let index = 0;
+let timer = null;
+let finalPath = [];
+let finalTime = 0;
+let finalCost = 0;
+
+// Dijkstra 演算法
+function start() {
+
+    reset();
+
+    const s = Number(document.getElementById("start").value);
+    const e = Number(document.getElementById("end").value);
+    const mode = document.getElementById("mode").value;
+
+    if (s === e) {
+        document.getElementById("status").innerText =
+            "起點與終點相同，請重新選擇。";
+        return;
+    }
+
+    const graph = createGraph();
+
+    let dist = Array(stations.length).fill(Infinity);
+    let prev = Array(stations.length).fill(-1);
+    let visited = Array(stations.length).fill(false);
+
+    dist[s] = 0;
+
+    steps.push("開始搜尋，起點：" + stations[s]);
+
+    while (true) {
+
+        let u = -1;
+
+        for (let i = 0; i < stations.length; i++) {
+
+            if (!visited[i] &&
+                (u === -1 || dist[i] < dist[u])) {
+
+                u = i;
+
+            }
+
+        }
+
+        if (u === -1 || dist[u] === Infinity) break;
+
+        visited[u] = true;
+
+        steps.push(
+            "目前選擇：" + stations[u] +
+            "，目前距離：" + dist[u]
+        );
+
+        if (u === e) break;
+
+        for (let edge of graph[u]) {
+
+            let v = edge.to;
+
+            if (visited[v]) continue;
+
+            let weight =
+                mode === "time" ? edge.time : edge.cost;
+
+            let newDist = dist[u] + weight;
+
+            if (newDist < dist[v]) {
+
+                dist[v] = newDist;
+                prev[v] = u;
+
+                steps.push(
+                    "更新 " + stations[v] +
+                    " 的距離為 " + newDist
+                );
+
+            }
+
+        }
+
+    }
+
+    if (dist[e] === Infinity) {
+
+        steps.push("找不到可到達的路線。");
+        render();
+        return;
+
+    }
+
+    // 還原路徑
+    let path = [];
+
+    for (let v = e; v !== -1; v = prev[v]) {
+        path.push(v);
+    }
+
+    path.reverse();
+
+    finalPath = path;
+
+    // 計算時間與票價
+    for (let i = 1; i < path.length; i++) {
+
+        let edge = edges.find(([u,v]) =>
+            (u === path[i-1] && v === path[i]) ||
+            (v === path[i-1] && u === path[i])
+        );
+
+        finalTime += edge[2];
+        finalCost += edge[3];
+
+    }
+
+    steps.push("搜尋完成！");
+    steps.push("最佳路線：" +
+        path.map(i => stations[i]).join(" → "));
+
+    steps.push("總時間：" + finalTime + " 分鐘");
+    steps.push("總票價：" + finalCost + " 元");
+
+    render();
+
+}
+
+// 下一步
+function next() {
+
+    if (index < steps.length) {
+
+        document.getElementById("status").innerText =
+            steps[index];
+
+        document.getElementById("log").innerText =
+            steps.slice(0,index + 1).join("\n");
+
+        index++;
+
+    }
+
+    if (index === steps.length) {
+
+        document.getElementById("result").innerHTML =
+            "最佳路線：<br>" +
+            finalPath.map(i => stations[i]).join(" → ") +
+            "<br><br>總時間：" + finalTime + " 分鐘" +
+            "<br>總票價：" + finalCost + " 元";
+
+    }
+
+}
+
+// 自動播放
+function play() {
+
+    if (timer) {
+
+        clearInterval(timer);
+        timer = null;
+        return;
+
+    }
+
+    timer = setInterval(() => {
+
+        next();
+
+        if (index >= steps.length) {
+
+            clearInterval(timer);
+            timer = null;
+
+        }
+
+    }, 1000);
+
+}
+
+// 重設
+function reset() {
+
+    if (timer) {
+        clearInterval(timer);
+        timer = null;
+    }
+
+    steps = [];
+    index = 0;
+
+    finalPath = [];
+    finalTime = 0;
+    finalCost = 0;
+
+    document.getElementById("status").innerText =
+        "等待開始...";
+
+    document.getElementById("log").innerText =
+        "等待開始...";
+
+    document.getElementById("result").innerText =
+        "尚未開始計算";
+
+}
+
+</script>
+
+</body>
+</html>
